@@ -74,7 +74,7 @@
   nil)
 
 (deftest socket-failure.1
-  (with-caught-conditions (#+(or :darwin :os-macosx) connection-refused-error #-(or :darwin :os-macosx) timeout-error nil)
+  (with-caught-conditions (connection-refused-error nil)
     (socket-connect 2130706433 +unused-local-port+ :timeout 1) ;; == #(127 0 0 1)
     :unreach)
   nil)
@@ -84,6 +84,16 @@
     (socket-connect +non-existing-host+ 80 :timeout 1) ;; 80 = just a port
     :unreach)
   nil)
+
+;; A refused connect with :timeout fails at once, like one without (#148)
+(deftest socket-failure.3
+  (let ((start (get-internal-real-time)))
+    (list (with-caught-conditions (connection-refused-error nil)
+            (socket-connect "127.0.0.1" +unused-local-port+ :timeout 5)
+            :unreach)
+          (< (- (get-internal-real-time) start)
+             internal-time-units-per-second)))
+  (nil t))
 
 ;; let's hope c-l.net doesn't move soon, or that people start to
 ;; test usocket like crazy..
