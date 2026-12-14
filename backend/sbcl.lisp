@@ -391,6 +391,19 @@ happen. Use with care."
                  ;; on ECL for Raspberry Pi (and others?) Linux ENOTCONN=107
                  #+linux 107))))
 
+;; signal the error of a failed non-blocking connect, if any. getpeername()
+;; only says the socket is not connected (ENOTCONN on Linux, EINVAL on BSD),
+;; the reason (e.g. ECONNREFUSED) is in SO_ERROR.
+(defun %socket-signal-pending-connect-error (socket)
+  (declare (ignorable socket))
+  #+#.(cl:if (cl:and (cl:member :sbcl cl:*features*)
+                     (cl:find-symbol "SOCKOPT-ERROR" "SB-BSD-SOCKETS"))
+             '(:and) '(:or))
+  (let ((errno (sb-bsd-sockets:sockopt-error socket)))
+    (unless (zerop errno)
+      (sb-bsd-sockets:socket-error "connect" errno)))
+  nil)
+
 
 ;; enable the new non-blocking socket method
 (defparameter *socket-connect-nonblock-wait*
@@ -522,9 +535,12 @@ happen. Use with care."
                                  (multiple-value-bind (peer err)
                                      (ignore-errors (sb-bsd-sockets:socket-peername socket))
                                    (cond (peer (return)) ;; socket has peer, so is connected
-                                         ((and err ;; not 'not-connected' error, so it failed
-                                               (not (%socket-operation-condition-not-connected-p err)))
-                                          (error err))))
+                                         (err
+                                          ;; connect failed: signal its real error
+                                          (%socket-signal-pending-connect-error socket)
+                                          ;; not 'not-connected' error, so it failed
+                                          (unless (%socket-operation-condition-not-connected-p err)
+                                            (error err)))))
                                  (sleep dt-sleep)
                                  (setf current-time (/ (* 1d0 (get-internal-real-time))
                                                        internal-time-units-per-second))
