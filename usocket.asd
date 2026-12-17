@@ -24,6 +24,8 @@
                   :sb-bsd-sockets)
                  (:feature (:and :dotcl (:not :usocket-iolib))
                   :dotcl-bsd-sockets)
+                 (:feature (:and :miser (:not :usocket-iolib))
+                  "miser-socket")
                  (:feature :usocket-iolib
                   :iolib))
     :components ((:file "package")
@@ -80,6 +82,9 @@
                                                   (:not :usocket-iolib)))
                                (:file "mezzano"
                                 :if-feature (:and :mezzano
+                                                  (:not :usocket-iolib)))
+                               (:file "miser"
+                                :if-feature (:and :miser
                                                   (:not :usocket-iolib)))
                                (:file "mocl"
                                 :if-feature (:and :mocl
