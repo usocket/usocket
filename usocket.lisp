@@ -390,8 +390,8 @@ the values documented in usocket.lisp in the usocket class."
          (sockets-ready 0))
     (dolist (x (wait-list-waiters socket-or-sockets))
       (when (setf (state x)
-                  #+(and win32 (or sbcl ecl)) nil ; they cannot rely on LISTEN
-                  #-(and win32 (or sbcl ecl))
+                  #+(or (and win32 (or sbcl ecl)) miser) nil ; Miser checks buffered input in wait-for-input-internal
+                  #-(or (and win32 (or sbcl ecl)) miser)
                   (if (and (stream-usocket-p x)
                            (listen (socket-stream x)))
                       :read

@@ -22,10 +22,11 @@ sockets access to the broadest of Common Lisp implementations as possible.
 12. [Symbolics Lisp Machine (Genera)](https://www.symbolics.biz/)
 13. [LispWorks](https://www.lispworks.com/products/lispworks.html)
 14. [Mezzano](https://github.com/froggey/Mezzano)
-15. [MKCL](https://mkcl.common-lisp.dev/)
-16. [MOCL](https://github.com/Wukix/mocl-example-lisp-contacts-ios)
-17. [SBCL](https://www.sbcl.org/)
-18. [Scieneer CL](https://www.liquisearch.com/scieneer_common_lisp)
+15. [Miser](https://github.com/coalton-lang/miser)
+16. [MKCL](https://mkcl.common-lisp.dev/)
+17. [MOCL](https://github.com/Wukix/mocl-example-lisp-contacts-ios)
+18. [SBCL](https://www.sbcl.org/)
+19. [Scieneer CL](https://www.liquisearch.com/scieneer_common_lisp)
 
 If your favorite Common Lisp is missing from the above list, please contact
 usocket-devel@common-lisp.net (or [GitHub]()) and submit a request.  Please include

@@ -41,6 +41,9 @@
     (get-socket-receive-timeout socket)
     #+mcl
     () ; TODO
+    #+miser
+    (with-mapped-conditions (usocket)
+      (miser-socket:socket-option socket :receive-timeout))
     #+mocl
     () ; unknown
     #+sbcl
@@ -73,6 +76,9 @@
     (set-socket-receive-timeout socket timeout)
     #+mcl
     () ; TODO
+    #+miser
+    (with-mapped-conditions (usocket)
+      (setf (miser-socket:socket-option socket :receive-timeout) timeout))
     #+mocl
     () ; unknown
     #+sbcl
@@ -107,6 +113,9 @@
     (get-socket-send-timeout socket)
     #+mcl
     () ; TODO
+    #+miser
+    (with-mapped-conditions (usocket)
+      (miser-socket:socket-option socket :send-timeout))
     #+mocl
     () ; unknown
     #+sbcl
@@ -139,6 +148,9 @@
     (set-socket-send-timeout socket timeout)
     #+mcl
     () ; TODO
+    #+miser
+    (with-mapped-conditions (usocket)
+      (setf (miser-socket:socket-option socket :send-timeout) timeout))
     #+mocl
     () ; unknown
     #+sbcl
@@ -171,6 +183,9 @@
     (get-socket-reuse-address socket)
     #+mcl
     () ; TODO
+    #+miser
+    (with-mapped-conditions (usocket)
+      (miser-socket:socket-option socket :reuse-address))
     #+mocl
     () ; unknown
     #+(or ecl sbcl clasp)
@@ -199,6 +214,9 @@
     (set-socket-reuse-address socket new-value)
     #+mcl
     () ; TODO
+    #+miser
+    (with-mapped-conditions (usocket)
+      (setf (miser-socket:socket-option socket :reuse-address) new-value))
     #+mocl
     () ; unknown
     #+(or ecl sbcl clasp)
@@ -232,6 +250,9 @@
     (int->bool (get-socket-broadcast socket))
     #+mcl
     () ; TODO
+    #+miser
+    (with-mapped-conditions (usocket)
+      (miser-socket:socket-option socket :broadcast))
     #+mocl
     () ; unknown
     #+sbcl
@@ -263,6 +284,9 @@
     (set-socket-broadcast socket (bool->int new-value))
     #+mcl
     () ; TODO
+    #+miser
+    (with-mapped-conditions (usocket)
+      (setf (miser-socket:socket-option socket :broadcast) new-value))
     #+mocl
     () ; unknown
     #+sbcl
@@ -301,6 +325,9 @@
     (int->bool (get-socket-tcp-nodelay socket))
     #+mcl
     () ; TODO
+    #+miser
+    (with-mapped-conditions (usocket)
+      (miser-socket:socket-option socket :nodelay))
     #+mocl
     () ; unknown
     #+sbcl
@@ -341,6 +368,9 @@
       (set-socket-tcp-nodelay socket (bool->int new-value)))
     #+mcl
     () ; TODO
+    #+miser
+    (with-mapped-conditions (usocket)
+      (setf (miser-socket:socket-option socket :nodelay) new-value))
     #+mocl
     () ; unknown
     #+sbcl
@@ -374,6 +404,9 @@
     (int->bool (get-socket-keepalive socket))
     #+mcl
     () ; TODO
+    #+miser
+    (with-mapped-conditions (usocket)
+      (miser-socket:socket-option socket :keepalive))
     #+mocl
     () ; unknown
     #+sbcl
@@ -405,6 +438,9 @@
     (set-socket-keepalive socket (bool->int new-value))
     #+mcl
     () ; TODO
+    #+miser
+    (with-mapped-conditions (usocket)
+      (setf (miser-socket:socket-option socket :keepalive) new-value))
     #+mocl
     () ; unknown
     #+sbcl
