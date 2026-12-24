@@ -37,6 +37,9 @@
     (lisp::fd-stream-timeout (socket-stream usocket))
     #+(or ecl clasp)
     (sb-bsd-sockets:sockopt-receive-timeout socket)
+    #+egcl
+    (with-mapped-conditions (usocket)
+      (egcl-sockets:socket-option socket :receive-timeout))
     #+lispworks
     (get-socket-receive-timeout socket)
     #+mcl
@@ -69,6 +72,9 @@
           (coerce timeout 'integer))
     #+(or ecl clasp)
     (setf (sb-bsd-sockets:sockopt-receive-timeout socket) timeout)
+    #+egcl
+    (with-mapped-conditions (usocket)
+      (setf (egcl-sockets:socket-option socket :receive-timeout) new-value))
     #+lispworks
     (set-socket-receive-timeout socket timeout)
     #+mcl
@@ -103,6 +109,9 @@
     (lisp::fd-stream-timeout (socket-stream usocket))
     #+(or ecl clasp)
     (sb-bsd-sockets:sockopt-send-timeout socket)
+    #+egcl
+    (with-mapped-conditions (usocket)
+      (egcl-sockets:socket-option socket :send-timeout))
     #+lispworks
     (get-socket-send-timeout socket)
     #+mcl
@@ -135,6 +144,9 @@
           (coerce timeout 'integer))
     #+(or ecl clasp)
     (setf (sb-bsd-sockets:sockopt-send-timeout socket) timeout)
+    #+egcl
+    (with-mapped-conditions (usocket)
+      (setf (egcl-sockets:socket-option socket :send-timeout) new-value))
     #+lispworks
     (set-socket-send-timeout socket timeout)
     #+mcl
@@ -167,6 +179,9 @@
     (int->bool (get-socket-option-reuseaddr socket))
     #+cmu
     () ; TODO
+    #+egcl
+    (with-mapped-conditions (usocket)
+      (egcl-sockets:socket-option socket :reuse-address))
     #+lispworks
     (get-socket-reuse-address socket)
     #+mcl
@@ -195,6 +210,9 @@
     (set-socket-option-reuseaddr socket (bool->int new-value))
     #+cmu
     () ; TODO
+    #+egcl
+    (with-mapped-conditions (usocket)
+      (setf (egcl-sockets:socket-option socket :reuse-address) new-value))
     #+lispworks
     (set-socket-reuse-address socket new-value)
     #+mcl
@@ -228,6 +246,9 @@
     () ; TODO
     #+(or ecl clasp)
     () ; TODO
+    #+egcl
+    (with-mapped-conditions (usocket)
+      (egcl-sockets:socket-option socket :broadcast))
     #+lispworks
     (int->bool (get-socket-broadcast socket))
     #+mcl
@@ -259,6 +280,9 @@
     () ; TODO
     #+(or ecl clasp)
     () ; TODO
+    #+egcl
+    (with-mapped-conditions (usocket)
+      (setf (egcl-sockets:socket-option socket :broadcast) new-value))
     #+lispworks
     (set-socket-broadcast socket (bool->int new-value))
     #+mcl
@@ -297,6 +321,9 @@
     ()
     #+(or ecl clasp)
     (sb-bsd-sockets::sockopt-tcp-nodelay socket)
+    #+egcl
+    (with-mapped-conditions (usocket)
+      (egcl-sockets:socket-option socket :tcp-nodelay))
     #+lispworks
     (int->bool (get-socket-tcp-nodelay socket))
     #+mcl
@@ -333,6 +360,9 @@
     ()
     #+(or ecl clasp)
     (setf (sb-bsd-sockets::sockopt-tcp-nodelay socket) new-value)
+    #+egcl
+    (with-mapped-conditions (usocket)
+      (setf (egcl-sockets:socket-option socket :tcp-nodelay) new-value))
     #+lispworks
     (progn
       #-(or lispworks4 lispworks5.0)
@@ -370,6 +400,9 @@
     ()
     #+(or ecl clasp)
     (sb-bsd-sockets::sockopt-keep-alive socket)
+    #+egcl
+    (with-mapped-conditions (usocket)
+      (egcl-sockets:socket-option socket :keepalive))
     #+lispworks
     (int->bool (get-socket-keepalive socket))
     #+mcl
@@ -401,6 +434,9 @@
     ()
     #+(or ecl clasp)
     (setf (sb-bsd-sockets::sockopt-keep-alive socket) new-value)
+    #+egcl
+    (with-mapped-conditions (usocket)
+      (setf (egcl-sockets:socket-option socket :keepalive) new-value))
     #+lispworks
     (set-socket-keepalive socket (bool->int new-value))
     #+mcl

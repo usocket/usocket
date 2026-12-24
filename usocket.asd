@@ -69,6 +69,9 @@
                                 :if-feature (:and :ecl
                                                   (:not :usocket-iolib))
                                 :depends-on ("sbcl"))
+                               (:file "egcl"
+                                :if-feature (:and :egcl
+                                                  (:not :usocket-iolib)))
                                (:file "genera"
                                 :if-feature (:and :genera
                                                   (:not :usocket-iolib)))
