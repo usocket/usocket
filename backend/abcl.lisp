@@ -28,6 +28,7 @@
 (defvar $*Socket (jclass "java.net.Socket"))
 (defvar $*SocketAddress (jclass "java.net.SocketAddress"))
 (defvar $*SocketChannel (jclass "java.nio.channels.SocketChannel"))
+(defvar $*StandardSocketOptions (jclass "java.net.StandardSocketOptions"))
 (defvar $*String (jclass "java.lang.String"))
 
 ;;; Java Constructor ($%.../n)
@@ -73,6 +74,7 @@
 (defvar $@getChannel/ServerSocket/0 (jmethod $*ServerSocket "getChannel"))
 (defvar $@getChannel/Socket/0 (jmethod $*Socket "getChannel"))
 (defvar $@getAddress/DatagramPacket/0 (jmethod $*DatagramPacket "getAddress"))
+(defvar $@getBroadcast/0 (jmethod $*DatagramSocket "getBroadcast"))
 (defvar $@getHostName/0 (jmethod $*InetAddress "getHostName"))
 (defvar $@getInetAddress/DatagramSocket/0 (jmethod $*DatagramSocket "getInetAddress"))
 (defvar $@getInetAddress/ServerSocket/0 (jmethod $*ServerSocket "getInetAddress"))
@@ -98,9 +100,10 @@
 (defvar $@register/2 (jmethod $*SelectableChannel "register" $*Selector $*int))
 (defvar $@select/0 (jmethod $*Selector "select"))
 (defvar $@select/1 (jmethod $*Selector "select" $*long))
-(defvar $@selectNow (jmethod $*Selector "selectNow"))
+(defvar $@selectNow/0 (jmethod $*Selector "selectNow"))
 (defvar $@selectedKeys/0 (jmethod $*Selector "selectedKeys"))
 (defvar $@send/1 (jmethod $*DatagramSocket "send" $*DatagramPacket))
+(defvar $@setBroadcast/1 (jmethod $*DatagramSocket "setBroadcast" $*boolean))
 (defvar $@setReuseAddress/1 (jmethod $*ServerSocket "setReuseAddress" $*boolean))
 (defvar $@setSoTimeout/DatagramSocket/1 (jmethod $*DatagramSocket "setSoTimeout" $*int))
 (defvar $@setSoTimeout/Socket/1 (jmethod $*Socket "setSoTimeout" $*int))
@@ -116,6 +119,30 @@
 (defvar $+op-read (jfield $*SelectionKey "OP_READ"))
 (defvar $+op-write (jfield $*SelectionKey "OP_WRITE"))
 
+;;; Socket options
+
+;; The network interface for Internet Protocol (IP) multicast datagrams.
+(defvar $+ip-multicast-if (jfield $*StandardSocketOptions "IP_MULTICAST_IF"))
+;; Loopback for Internet Protocol (IP) multicast datagrams.
+(defvar $+ip-multicast-loop (jfield $*StandardSocketOptions "IP_MULTICAST_LOOP"))
+;; The time-to-live for Internet Protocol (IP) multicast datagrams.
+(defvar $+ip-multicast-ttl (jfield $*StandardSocketOptions "IP_MULTICAST_TTL"))
+;; The Type of Service (ToS) octet in the Internet Protocol (IP) header.
+(defvar $+ip-tos (jfield $*StandardSocketOptions "IP_TOS"))
+;; Allow transmission of broadcast datagrams.
+(defvar $+so-broadcast (jfield $*StandardSocketOptions "SO_BROADCAST"))
+;; Keep connection alive.
+(defvar $+so-keepalive (jfield $*StandardSocketOptions "SO_KEEPALIVE"))
+;; Linger on close if data is present.
+(defvar $+so-linger (jfield $*StandardSocketOptions "SO_LINGER"))
+;; The size of the socket receive buffer.
+(defvar $+so-rcvbuf (jfield $*StandardSocketOptions "SO_RCVBUF"))
+;; Re-use address.
+(defvar $+so-reuseaddr (jfield $*StandardSocketOptions "SO_REUSEADDR"))
+;; The size of the socket send buffer.
+(defvar $+so-sndbuf (jfield $*StandardSocketOptions "SO_SNDBUF"))
+;; Disable the Nagle algorithm.
+(defvar $+tcp-nodelay (jfield $*StandardSocketOptions "TCP_NODELAY"))
 
 ;;; Wrapper functions (return-type: java-object)
 (defun %get-address (address)
@@ -188,6 +215,20 @@
   (let ((inet4 (host-to-inet4 host)))
     (with-mapped-conditions (nil host)
       (jcall $@getHostName/0 inet4))))
+
+;;; Manipulating socket options
+
+(defun get-socket-receive-timeout (socket-fd)
+  "Get socket option: RCVTIMEO, return value is a float number"
+  (declare (type integer socket-fd))
+  )
+
+(defun set-socket-receive-timeout (socket-fd seconds)
+  "Set socket option: RCVTIMEO, argument seconds can be a float number.
+   On win32, you must bind the socket before use this function."
+  (declare (type integer socket-fd)
+           (type number seconds))
+  )
 
 ;;; SOCKET-CONNECT
 
@@ -412,7 +453,7 @@
                   (if timeout
                       (if (zerop timeout)
                           ;; calling selectNow() when timeout is 0
-                          (jcall $@selectNow selector)
+                          (jcall $@selectNow/0 selector)
                           ;; calling select() with timeout
                           (jcall $@select/1 selector (ceiling (* timeout 1000))))
                       ;; call select() without timeout
