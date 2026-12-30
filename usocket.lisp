@@ -787,7 +787,9 @@ backward compatibility (but deprecated); when both `reuseaddress' and
 
 ;;; Small utilities mapping true/false to 1/0, moved here from option.lisp
 (defmacro bool->int (bool) `(if ,bool 1 0))
-(defmacro int->bool (int) `(= 1 ,int))
+
+;; Changed from (= 1 int) to (/= 0 int) for Clozure CL
+(defmacro int->bool (int) `(/= 0 ,int))
 
 ;; The new socket-listen with the restarts. It calls socket-listen-internal,
 ;; implemented by each backends.
