@@ -23,6 +23,7 @@ sockets access to the broadest of Common Lisp implementations as possible.
 - [Symbolics Lisp Machine (Genera)](https://www.symbolics.biz/)
 - [LispWorks](https://www.lispworks.com/products/lispworks.html)
 - [Mezzano](https://github.com/froggey/Mezzano)
+- [Miser](https://github.com/coalton-lang/miser)
 - [MKCL](https://mkcl.common-lisp.dev/)
 - [MOCL](https://github.com/Wukix/mocl-example-lisp-contacts-ios)
 - [SBCL](https://www.sbcl.org/)
