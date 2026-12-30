@@ -98,6 +98,7 @@
 (defvar $@register/2 (jmethod $*SelectableChannel "register" $*Selector $*int))
 (defvar $@select/0 (jmethod $*Selector "select"))
 (defvar $@select/1 (jmethod $*Selector "select" $*long))
+(defvar $@selectNow (jmethod $*Selector "selectNow"))
 (defvar $@selectedKeys/0 (jmethod $*Selector "selectedKeys"))
 (defvar $@send/1 (jmethod $*DatagramSocket "send" $*DatagramPacket))
 (defvar $@setReuseAddress/1 (jmethod $*ServerSocket "setReuseAddress" $*boolean))
@@ -147,31 +148,31 @@
     (java-exception
      (let ((java-cause (java-exception-cause condition)))
        (let* ((usock-error (cdr (assoc (jclass-of java-cause) +abcl-error-map+
-				       :test #'string=)))
-	      (usock-error (if (functionp usock-error)
-			       (funcall usock-error condition)
-			       usock-error))
-	      (nameserver-error (cdr (assoc (jclass-of java-cause) +abcl-nameserver-error-map+
-					    :test #'string=))))
-	 (if nameserver-error
-	     (error nameserver-error :socket socket :host-or-ip host-or-ip)
-	     (when usock-error
-	       (error usock-error :socket socket))))))))
+                                       :test #'string=)))
+              (usock-error (if (functionp usock-error)
+                               (funcall usock-error condition)
+                               usock-error))
+              (nameserver-error (cdr (assoc (jclass-of java-cause) +abcl-nameserver-error-map+
+                                            :test #'string=))))
+         (if nameserver-error
+             (error nameserver-error :socket socket :host-or-ip host-or-ip)
+             (when usock-error
+               (error usock-error :socket socket))))))))
 
 ;;; GET-HOSTS-BY-NAME
 
 (defun get-address (address)
   (when address
     (let* ((array (%get-address address))
-	   (length (jarray-length array)))
+           (length (jarray-length array)))
       (labels ((jbyte (n)
-		 (let ((byte (jarray-ref array n)))
-		   (if (minusp byte) (+ 256 byte) byte))))
-	(cond  
+                 (let ((byte (jarray-ref array n)))
+                   (if (minusp byte) (+ 256 byte) byte))))
+        (cond
           ((= 4 length)
            (vector (jbyte 0) (jbyte 1) (jbyte 2) (jbyte 3)))
           ((= 16 length)
-           (vector (jbyte 0) (jbyte 1) (jbyte 2) (jbyte 3) 
+           (vector (jbyte 0) (jbyte 1) (jbyte 2) (jbyte 3)
                    (jbyte 4) (jbyte 5) (jbyte 6) (jbyte 7)
                    (jbyte 8) (jbyte 9) (jbyte 10) (jbyte 11)
                    (jbyte 12) (jbyte 13) (jbyte 14) (jbyte 15)))
@@ -198,39 +199,39 @@
     (ecase protocol
       (:stream ; TCP
        (let ((channel (jstatic $@open/SocketChannel/0 $*SocketChannel))
-	     (address (jnew $%InetSocketAddress/2 (host-to-inet4 host) port)))
-	 (setq socket (jcall $@socket/SocketChannel/0 channel))
-	 ;; bind to local address if needed
-	 (when (or local-host local-port)
-	   (let ((local-address (jnew $%InetSocketAddress/2 (host-to-inet4 local-host) (or local-port 0))))
-	     (with-mapped-conditions (nil host)
-	       (jcall $@bind/Socket/1 socket local-address))))
-	 ;; connect to dest address
-	 (with-mapped-conditions (nil host)
-	   (jcall $@connect/SocketChannel/1 channel address))
-	 (setq stream (ext:get-socket-stream socket :element-type element-type)
-	       usocket (make-stream-socket :stream stream :socket socket))
-	 (when nodelay-supplied-p
-	   (jcall $@setTcpNoDelay/1 socket (if nodelay ;; both t and :if-supported mean java:+true+
+             (address (jnew $%InetSocketAddress/2 (host-to-inet4 host) port)))
+         (setq socket (jcall $@socket/SocketChannel/0 channel))
+         ;; bind to local address if needed
+         (when (or local-host local-port)
+           (let ((local-address (jnew $%InetSocketAddress/2 (host-to-inet4 local-host) (or local-port 0))))
+             (with-mapped-conditions (nil host)
+               (jcall $@bind/Socket/1 socket local-address))))
+         ;; connect to dest address
+         (with-mapped-conditions (nil host)
+           (jcall $@connect/SocketChannel/1 channel address))
+         (setq stream (ext:get-socket-stream socket :element-type element-type)
+               usocket (make-stream-socket :stream stream :socket socket))
+         (when nodelay-supplied-p
+           (jcall $@setTcpNoDelay/1 socket (if nodelay ;; both t and :if-supported mean java:+true+
                                            java:+true+ java:+false+)))
-	 (when timeout
-	   (jcall $@setSoTimeout/Socket/1 socket (truncate (* 1000 timeout))))))
+         (when timeout
+           (jcall $@setSoTimeout/Socket/1 socket (truncate (* 1000 timeout))))))
       (:datagram ; UDP
        (let ((channel (jstatic $@open/DatagramChannel/0 $*DatagramChannel)))
-	 (setq socket (jcall $@socket/DatagramChannel/0 channel))
-	 ;; bind to local address if needed
-	 (when (or local-host local-port)
-	   (let ((local-address (jnew $%InetSocketAddress/2 (host-to-inet4 local-host) (or local-port 0))))
-	     (with-mapped-conditions (nil local-host)
-	       (jcall $@bind/DatagramSocket/1 socket local-address))))
-	 ;; connect to dest address if needed
-	 (when (and host port)
-	   (let ((address (jnew $%InetSocketAddress/2 (host-to-inet4 host) port)))
-	     (with-mapped-conditions (nil host)
-	       (jcall $@connect/DatagramChannel/1 channel address))))
-	 (setq usocket (make-datagram-socket socket :connected-p (if (and host port) t nil)))
-	 (when timeout
-	   (jcall $@setSoTimeout/DatagramSocket/1 socket (truncate (* 1000 timeout)))))))
+         (setq socket (jcall $@socket/DatagramChannel/0 channel))
+         ;; bind to local address if needed
+         (when (or local-host local-port)
+           (let ((local-address (jnew $%InetSocketAddress/2 (host-to-inet4 local-host) (or local-port 0))))
+             (with-mapped-conditions (nil local-host)
+               (jcall $@bind/DatagramSocket/1 socket local-address))))
+         ;; connect to dest address if needed
+         (when (and host port)
+           (let ((address (jnew $%InetSocketAddress/2 (host-to-inet4 host) port)))
+             (with-mapped-conditions (nil host)
+               (jcall $@connect/DatagramChannel/1 channel address))))
+         (setq usocket (make-datagram-socket socket :connected-p (if (and host port) t nil)))
+         (when timeout
+           (jcall $@setSoTimeout/DatagramSocket/1 socket (truncate (* 1000 timeout)))))))
     usocket))
 
 ;;; SOCKET-LISTEN
@@ -238,30 +239,30 @@
 (defun socket-listen-internal
                      (host &key port reuseaddress
                       (reuse-address nil reuse-address-supplied-p)
-		      (backlog 5 backlog-supplied-p)
-		      (element-type 'character))
+                      (backlog 5 backlog-supplied-p)
+                      (element-type 'character))
   (declare (type boolean reuse-address))
   (let* ((reuseaddress (if reuse-address-supplied-p reuse-address reuseaddress))
-	 (channel (jstatic $@open/ServerSocketChannel/0 $*ServerSocketChannel))
-	 (socket (jcall $@socket/ServerSocketChannel/0 channel))
-	 (endpoint (jnew $%InetSocketAddress/2 (host-to-inet4 host) (or port 0))))
+         (channel (jstatic $@open/ServerSocketChannel/0 $*ServerSocketChannel))
+         (socket (jcall $@socket/ServerSocketChannel/0 channel))
+         (endpoint (jnew $%InetSocketAddress/2 (host-to-inet4 host) (or port 0))))
     (jcall $@setReuseAddress/1 socket (if reuseaddress java:+true+ java:+false+))
     (with-mapped-conditions (socket host)
       (if backlog-supplied-p
-	  (jcall $@bind/ServerSocket/2 socket endpoint backlog)
-	  (jcall $@bind/ServerSocket/1 socket endpoint)))
+          (jcall $@bind/ServerSocket/2 socket endpoint backlog)
+          (jcall $@bind/ServerSocket/1 socket endpoint)))
     (make-stream-server-socket socket :element-type element-type)))
 
 ;;; SOCKET-ACCEPT
 
-(defmethod socket-accept ((usocket stream-server-usocket) 
+(defmethod socket-accept ((usocket stream-server-usocket)
                           &key (element-type 'character element-type-p))
   (with-mapped-conditions (usocket)
     (let* ((client-socket (jcall $@accept/0 (socket usocket)))
-           (element-type (if element-type-p 
+           (element-type (if element-type-p
                              element-type
                              (element-type usocket)))
-	   (stream (ext:get-socket-stream client-socket :element-type element-type)))
+           (stream (ext:get-socket-stream client-socket :element-type element-type)))
       (make-stream-socket :stream stream :socket client-socket))))
 
 ;;; SOCKET-CLOSE
@@ -294,11 +295,11 @@
 
 (defmethod get-local-name ((usocket usocket))
   (values (get-local-address usocket)
-	  (get-local-port usocket)))
+          (get-local-port usocket)))
 
 (defmethod get-peer-name ((usocket usocket))
   (values (get-peer-address usocket)
-	  (get-peer-port usocket)))
+          (get-peer-port usocket)))
 
 (defmethod get-local-address ((usocket stream-usocket))
   (get-address (jcall $@getLocalAddress/Socket/0 (socket usocket))))
@@ -339,15 +340,15 @@
 (defun byte->* (byte &optional (element-type '(unsigned-byte 8)))
   (let* ((ub8 (if (minusp byte) (+ 256 byte) byte)))
     (if (eq element-type 'character)
-	(code-char ub8)
-	ub8)))
+        (code-char ub8)
+        ub8)))
 
 (defmethod socket-send ((usocket datagram-usocket) buffer size &key host port (offset 0))
   (let* ((socket (socket usocket))
-	 (byte-array (jnew-array $*byte size))
-	 (packet (if (and host port)
-		     (jnew $%DatagramPacket/5 byte-array 0 size (host-to-inet4 host) port)
-		     (jnew $%DatagramPacket/3 byte-array 0 size))))
+         (byte-array (jnew-array $*byte size))
+         (packet (if (and host port)
+                     (jnew $%DatagramPacket/5 byte-array 0 size (host-to-inet4 host) port)
+                     (jnew $%DatagramPacket/3 byte-array 0 size))))
     ;; prepare sending data
     (loop for i from offset below (+ size offset)
        do (setf (jarray-ref byte-array i) (*->byte (aref buffer i))))
@@ -357,70 +358,76 @@
 
 ;;; TODO: return-host and return-port cannot be get ...
 (defmethod socket-receive ((usocket datagram-usocket) buffer length
-			   &key (element-type '(unsigned-byte 8)))
+                           &key (element-type '(unsigned-byte 8)))
   (declare (values (simple-array (unsigned-byte 8) (*)) ; buffer
-		   (integer 0)                          ; size
-		   (unsigned-byte 32)                   ; host
-		   (unsigned-byte 16)))                 ; port
+                   (integer 0)                          ; size
+                   (unsigned-byte 32)                   ; host
+                   (unsigned-byte 16)))                 ; port
   (let* ((socket (socket usocket))
-	 (real-length (or length +max-datagram-packet-size+))
-	 (byte-array (jnew-array $*byte real-length))
-	 (packet (jnew $%DatagramPacket/3 byte-array 0 real-length)))
+         (real-length (or length +max-datagram-packet-size+))
+         (byte-array (jnew-array $*byte real-length))
+         (packet (jnew $%DatagramPacket/3 byte-array 0 real-length)))
     (with-mapped-conditions (usocket)
       (jcall $@receive/1 socket packet))
     (let* ((receive-length (jcall $@getLength/DatagramPacket/0 packet))
-	   (return-buffer (or buffer (make-array receive-length :element-type element-type))))
+           (return-buffer (or buffer (make-array receive-length :element-type element-type))))
       (loop for i from 0 below receive-length
-	 do (setf (aref return-buffer i)
-		  (byte->* (jarray-ref byte-array i) element-type)))
+         do (setf (aref return-buffer i)
+                  (byte->* (jarray-ref byte-array i) element-type)))
       (let ((return-host (if (connected-p usocket)
-			     (get-peer-address usocket)
-			     (get-address (jcall $@getAddress/DatagramPacket/0 packet))))
-	    (return-port (if (connected-p usocket)
-			     (get-peer-port usocket)
-			     (jcall $@getPort/DatagramPacket/0 packet))))
-	(values return-buffer
-		receive-length
-		return-host
-		return-port)))))
+                             (get-peer-address usocket)
+                             (get-address (jcall $@getAddress/DatagramPacket/0 packet))))
+            (return-port (if (connected-p usocket)
+                             (get-peer-port usocket)
+                             (jcall $@getPort/DatagramPacket/0 packet))))
+        (values return-buffer
+                receive-length
+                return-host
+                return-port)))))
 
 ;;; WAIT-FOR-INPUT
 
 (defun socket-channel-class (usocket)
   (cond ((stream-usocket-p usocket) $*SocketChannel)
-	((stream-server-usocket-p usocket) $*ServerSocketChannel)
-	((datagram-usocket-p usocket) $*DatagramChannel)))
+        ((stream-server-usocket-p usocket) $*ServerSocketChannel)
+        ((datagram-usocket-p usocket) $*DatagramChannel)))
 
 (defun get-socket-channel (usocket)
   (let ((method (cond ((stream-usocket-p usocket) $@getChannel/Socket/0)
-		      ((stream-server-usocket-p usocket) $@getChannel/ServerSocket/0)
-		      ((datagram-usocket-p usocket) $@getChannel/DatagramSocket/0))))
+                      ((stream-server-usocket-p usocket) $@getChannel/ServerSocket/0)
+                      ((datagram-usocket-p usocket) $@getChannel/DatagramSocket/0))))
     (jcall method (socket usocket))))
 
 (defun wait-for-input-internal (wait-list &key timeout)
   (let* ((sockets (wait-list-waiters wait-list))
-	 (ops (logior $+op-read $+op-accept))
-	 (selector (jstatic $@open/Selector/0 $*Selector))
-	 (channels (mapcar #'get-socket-channel sockets)))
+         (ops (logior $+op-read $+op-accept))
+         (selector (jstatic $@open/Selector/0 $*Selector))
+         (channels (mapcar #'get-socket-channel sockets)))
     (unwind-protect
-	 (with-mapped-conditions ()
-	   (dolist (channel channels)
-	     (jcall $@configureBlocking/1 channel java:+false+)
-	     (jcall $@register/2 channel selector (logand ops (jcall $@validOps/0 channel))))
-	   (let ((ready-count (if timeout
-				  (jcall $@select/1 selector (truncate (* timeout 1000)))
-				  (jcall $@select/0 selector))))
-	     (when (plusp ready-count)
-	       (let* ((keys (jcall $@selectedKeys/0 selector))
-		      (iterator (jcall $@iterator/0 keys))
-		      (%wait (wait-list-%wait wait-list)))
-		 (loop while (jcall $@hasNext/0 iterator)
-		       do (let* ((key (jcall $@next/0 iterator))
-				 (channel (jcall $@channel/0 key)))
-			    (setf (state (gethash channel %wait)) :read)))))))
+         (with-mapped-conditions ()
+           (dolist (channel channels)
+             (jcall $@configureBlocking/1 channel java:+false+)
+             (jcall $@register/2 channel selector (logand ops (jcall $@validOps/0 channel))))
+           (let ((ready-count
+                  (if timeout
+                      (if (zerop timeout)
+                          ;; calling selectNow() when timeout is 0
+                          (jcall $@selectNow selector)
+                          ;; calling select() with timeout
+                          (jcall $@select/1 selector (ceiling (* timeout 1000))))
+                      ;; call select() without timeout
+                      (jcall $@select/0 selector))))
+             (when (plusp ready-count)
+               (let* ((keys (jcall $@selectedKeys/0 selector))
+                      (iterator (jcall $@iterator/0 keys))
+                      (%wait (wait-list-%wait wait-list)))
+                 (loop while (jcall $@hasNext/0 iterator)
+                    do (let* ((key (jcall $@next/0 iterator))
+                              (channel (jcall $@channel/0 key)))
+                         (setf (state (gethash channel %wait)) :read)))))))
       (jcall $@close/Selector/0 selector)
       (dolist (channel channels)
-	(jcall $@configureBlocking/1 channel java:+true+)))))
+        (jcall $@configureBlocking/1 channel java:+true+)))))
 
 ;;; WAIT-LIST
 
