@@ -481,7 +481,7 @@ happen. Use with care."
                          (list #+sbcl (if (and local (not (eq host *wildcard-host*)))
                                           local
                                           remote)
-                               #+(or ecl mkcl clasp) (host-to-vector-quad host)
+                               #+(or ecl mkcl clasp) (and host (host-to-vector-quad host))
                                port)))
          usocket
          ok)
