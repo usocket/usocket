@@ -359,8 +359,8 @@ happen. Use with care."
                      (sb-bsd-sockets::host-ent-addresses host4)))
             (addr6 (when host6
                      (sb-bsd-sockets::host-ent-addresses host6))))
-        (append addr4 addr6)))))
-
+        ;; Prefer IPv6, matching getaddrinfo/RFC 6724 order; socket-connect-internal falls back on failure.
+        (append addr6 addr4)))))
 
 ;; determine if a socket condition indicates operation is in progress
 (defun %socket-operation-condition-in-progress-p (condition)
@@ -453,164 +453,174 @@ happen. Use with care."
 
   (let* ((read-timeout* (if read-timeout-p read-timeout       timeout))
          (conn-timeout* (if conn-timeout-p connection-timeout timeout))
-         (remote (and host (not (pathnamep host))
-                   (car (get-hosts-by-name (host-to-hostname host)))))
+         ;; Try every resolved address instead of only the first one.
+         (remotes (if (and host (not (pathnamep host)))
+                      (get-hosts-by-name (host-to-hostname host))
+                      (list nil)))
          (local (when local-host
                   (car (get-hosts-by-name (host-to-hostname local-host)))))
-         (ipv6 (or (and remote (= 16 (length remote)))
-                   (and local (= 16 (length local)))))
-         (sock-type #+sbcl
-                    (cond
-                      #-win32((pathnamep host) 'sb-bsd-sockets:local-socket)
-                      (ipv6 'sb-bsd-sockets:inet6-socket)
-                      (t 'sb-bsd-sockets:inet-socket))
-                    #+(or ecl mkcl clasp) 'sb-bsd-sockets:inet-socket)
-         (socket (make-instance sock-type
-                                :type protocol
-                                :protocol (case protocol
-                                            (:stream #+sbcl(if (pathnamep host) 0 :tcp)
-                                                     #+(or ecl mkcl clasp) :tcp)
-                                            (:datagram :udp))))
+         last-error)
+    (or (block connected
+          (dolist (remote remotes)
+            (handler-case
+                (return-from connected
+                  (let* ((ipv6 (or (and remote (= 16 (length remote)))
+                                   (and local (= 16 (length local)))))
+                         (sock-type #+sbcl
+                                    (cond
+                                      #-win32((pathnamep host) 'sb-bsd-sockets:local-socket)
+                                      (ipv6 'sb-bsd-sockets:inet6-socket)
+                                      (t 'sb-bsd-sockets:inet-socket))
+                                    #+(or ecl mkcl clasp) 'sb-bsd-sockets:inet-socket)
+                         (socket (make-instance sock-type
+                                                :type protocol
+                                                :protocol (case protocol
+                                                            (:stream #+sbcl(if (pathnamep host) 0 :tcp)
+                                                                     #+(or ecl mkcl clasp) :tcp)
+                                                            (:datagram :udp))))
 
-         ;; sb-bsd-sockets:socket-connect is apparently called as
-         ;; (socket-connect socket remote-host remote-port) or
-         ;; (socket-connect socket local-socket-address)
-         ;; hence connect-args is constructed as follows
-         (connect-args (if (pathnamep host)
-                           (list (uiop:unix-namestring host))
-                         (list #+sbcl (if (and local (not (eq host *wildcard-host*)))
-                                          local
-                                          remote)
-                               #+(or ecl mkcl clasp) (and host (host-to-vector-quad host))
-                               port)))
-         usocket
-         ok)
+                         ;; sb-bsd-sockets:socket-connect is apparently called as
+                         ;; (socket-connect socket remote-host remote-port) or
+                         ;; (socket-connect socket local-socket-address)
+                         ;; hence connect-args is constructed as follows
+                         (connect-args (if (pathnamep host)
+                                           (list (uiop:unix-namestring host))
+                                         (list #+sbcl (if (and local (not (eq host *wildcard-host*)))
+                                                          local
+                                                          remote)
+                                               #+(or ecl mkcl clasp) (and host (host-to-vector-quad host))
+                                               port)))
+                         usocket
+                         ok)
+                (unwind-protect
+                     (progn
+                       (ecase protocol
+                         (:stream
+                          ;; If make a real socket stream before the socket is
+                          ;; connected, it gets a misleading name so supply a
+                          ;; dummy value to start with.
+                          (setf usocket (make-stream-socket :socket socket :stream *dummy-stream*))
+                          ;; binghe: use SOCKOPT-TCP-NODELAY as internal symbol
+                          ;;         to pass compilation on ECL without it.
+                          (when (and nodelay sockopt-tcp-nodelay-p
+                                     (not (pathnamep host))) ; Unix domain sockets do not have this option
+                            (setf (sb-bsd-sockets::sockopt-tcp-nodelay socket) nodelay))
+                          (when (or local-host local-port)
+                            (sb-bsd-sockets:socket-bind socket
+                                                        (if ipv6
+                                                            (or local (ipv6-host-to-vector "::0"))
+                                                            (or local (host-to-vector-quad *wildcard-host*)))
+                                                        (or local-port *auto-port*)))
 
-    (unwind-protect
-         (progn
-           (ecase protocol
-             (:stream
-              ;; If make a real socket stream before the socket is
-              ;; connected, it gets a misleading name so supply a
-              ;; dummy value to start with.
-              (setf usocket (make-stream-socket :socket socket :stream *dummy-stream*))
-              ;; binghe: use SOCKOPT-TCP-NODELAY as internal symbol
-              ;;         to pass compilation on ECL without it.
-              (when (and nodelay sockopt-tcp-nodelay-p
-                         (not (pathnamep host))) ; Unix domain sockets do not have this option
-                (setf (sb-bsd-sockets::sockopt-tcp-nodelay socket) nodelay))
-              (when (or local-host local-port)
-                (sb-bsd-sockets:socket-bind socket
-                                            (if ipv6
-                                                (or local (ipv6-host-to-vector "::0"))
-                                                (or local (host-to-vector-quad *wildcard-host*)))
-                                            (or local-port *auto-port*)))
+                          (with-mapped-conditions (usocket host)
+                            (if *socket-connect-nonblock-wait* ;; global var to disable new connect timeout
+                                ;; case of new timeout code
+                                (if conn-timeout*
+                                    (let ((initial-blocking-mode  (sb-bsd-sockets:non-blocking-mode socket)))
+                                      ;; first connect
+                                      (progn
+                                        (setf (sb-bsd-sockets:non-blocking-mode socket) t) ;; non-blocking mode
+                                        (multiple-value-bind (retval err)
+                                            (ignore-errors (apply #'sb-bsd-sockets:socket-connect (cons socket connect-args)))
+                                          ;; if the error generated is not EINPROGRESS then throw error
+                                          (when (and (not retval) err)
+                                            (when (not (%socket-operation-condition-in-progress-p err))
+                                              (error err)))))
+                                      ;; then loop/sleep until ready
+                                      (loop
+                                          ;; start with very short wait time
+                                          with dt-sleep of-type double-float = 10d-6
+                                          with start-time of-type double-float
+                                            = (/ (* 1d0 (get-internal-real-time)) internal-time-units-per-second)
+                                          with end-time  of-type double-float
+                                            = (+ start-time (float conn-timeout* 1d0))
+                                          with current-time of-type double-float = start-time
+                                          do
+                                             ;;(format t "TIME: ~A DT: ~,7F~%" current-time dt-sleep)
+                                             ;; check if there is a peer on other end
+                                             (multiple-value-bind (peer err)
+                                                 (ignore-errors (sb-bsd-sockets:socket-peername socket))
+                                               (cond (peer (return)) ;; socket has peer, so is connected
+                                                     (err
+                                                      ;; connect failed: signal its real error
+                                                      (%socket-signal-pending-connect-error socket)
+                                                      ;; not 'not-connected' error, so it failed
+                                                      (unless (%socket-operation-condition-not-connected-p err)
+                                                        (error err)))))
+                                             (sleep dt-sleep)
+                                             (setf current-time (/ (* 1d0 (get-internal-real-time))
+                                                                   internal-time-units-per-second))
 
-              (with-mapped-conditions (usocket host)
-                (if *socket-connect-nonblock-wait* ;; global var to disable new connect timeout
-                    ;; case of new timeout code
-                    (if conn-timeout*
-                        (let ((initial-blocking-mode  (sb-bsd-sockets:non-blocking-mode socket)))
-                          ;; first connect
-                          (progn
-                            (setf (sb-bsd-sockets:non-blocking-mode socket) t) ;; non-blocking mode
-                            (multiple-value-bind (retval err)
-                                (ignore-errors (apply #'sb-bsd-sockets:socket-connect (cons socket connect-args)))
-                              ;; if the error generated is not EINPROGRESS then throw error
-                              (when (and (not retval) err)
-                                (when (not (%socket-operation-condition-in-progress-p err))
-                                  (error err)))))
-                          ;; then loop/sleep until ready
-                          (loop
-                              ;; start with very short wait time
-                              with dt-sleep of-type double-float = 10d-6
-                              with start-time of-type double-float
-                                = (/ (* 1d0 (get-internal-real-time)) internal-time-units-per-second)
-                              with end-time  of-type double-float
-                                = (+ start-time (float conn-timeout* 1d0))
-                              with current-time of-type double-float = start-time
-                              do
-                                 ;;(format t "TIME: ~A DT: ~,7F~%" current-time dt-sleep)
-                                 ;; check if there is a peer on other end
-                                 (multiple-value-bind (peer err)
-                                     (ignore-errors (sb-bsd-sockets:socket-peername socket))
-                                   (cond (peer (return)) ;; socket has peer, so is connected
-                                         (err
-                                          ;; connect failed: signal its real error
-                                          (%socket-signal-pending-connect-error socket)
-                                          ;; not 'not-connected' error, so it failed
-                                          (unless (%socket-operation-condition-not-connected-p err)
-                                            (error err)))))
-                                 (sleep dt-sleep)
-                                 (setf current-time (/ (* 1d0 (get-internal-real-time))
-                                                       internal-time-units-per-second))
+                                             (when (>= current-time end-time)
+                                               (error 'timeout-error))
 
-                                 (when (>= current-time end-time)
-                                   (error 'timeout-error))
+                                             ;; Keep increasing sleep time in
+                                             ;; 4 steps per decade but don't exceed the
+                                             ;; end-time.  Max is 0.1 sec.
+                                             (setf dt-sleep (min (* dt-sleep #.(sqrt (sqrt 10d0)))
+                                                                 0.1d0  ;; but not more than 0.1 sec
+                                                                 (max (- end-time current-time) ;; but don't oversleep
+                                                                      10d-6))))
+                                      ;; restore blocking mode
+                                      (setf (sb-bsd-sockets:non-blocking-mode socket) initial-blocking-mode))
+                                    ;; no timeout case
+                                    (apply #'sb-bsd-sockets:socket-connect (cons socket connect-args)))
+                                ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+                                ;; if not *socket-connect-nonblock-wait*, then use old timeout code
+                                ;; which uses interrupts on SBCL, and doesn't work on ECL
+                                #+(and sbcl (not win32))
+                                (labels ((connect ()
+                                           (apply #'sb-bsd-sockets:socket-connect (cons socket connect-args))))
+                                  (if timeout
+                                      (%with-timeout (timeout (error 'sb-ext:timeout)) (connect))
+                                      (connect)))
+                                #+(or ecl mkcl clasp (and sbcl win32))
+                                (apply #'sb-bsd-sockets:socket-connect (cons socket connect-args)))
+                                ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-                                 ;; Keep increasing sleep time in
-                                 ;; 4 steps per decade but don't exceed the
-                                 ;; end-time.  Max is 0.1 sec.
-                                 (setf dt-sleep (min (* dt-sleep #.(sqrt (sqrt 10d0)))
-                                                     0.1d0  ;; but not more than 0.1 sec
-                                                     (max (- end-time current-time) ;; but don't oversleep
-                                                          10d-6))))
-                          ;; restore blocking mode
-                          (setf (sb-bsd-sockets:non-blocking-mode socket) initial-blocking-mode))
-                        ;; no timeout case
-                        (apply #'sb-bsd-sockets:socket-connect (cons socket connect-args)))
-                    ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-                    ;; if not *socket-connect-nonblock-wait*, then use old timeout code
-                    ;; which uses interrupts on SBCL, and doesn't work on ECL
-                    #+(and sbcl (not win32))
-                    (labels ((connect ()
-                               (apply #'sb-bsd-sockets:socket-connect (cons socket connect-args))))
-                      (if timeout
-                          (%with-timeout (timeout (error 'sb-ext:timeout)) (connect))
-                          (connect)))
-                    #+(or ecl mkcl clasp (and sbcl win32))
-                    (apply #'sb-bsd-sockets:socket-connect (cons socket connect-args)))
-                    ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-
-                ;; Now that we're connected make the stream.
-                (setf (socket-stream usocket)
-                      (sb-bsd-sockets:socket-make-stream socket
-                        :input t :output t :buffering :full
-                        :element-type element-type
-                        :timeout read-timeout*
-                        ;; Robert Brown <robert.brown@gmail.com> said on Aug 4, 2011:
-                        ;; ... This means that SBCL streams created by usocket have a true
-                        ;; serve-events property.  When writing large amounts of data to several
-                        ;; streams, the kernel will eventually stop accepting data from SBCL.
-                        ;; When this happens, SBCL either waits for I/O to be possible on
-                        ;; the file descriptor it's writing to or queues the data to be flushed later.
-                        ;; Because usocket streams specify serve-events as true, SBCL
-                        ;; always queues.  Instead, it should wait for I/O to be available and
-                        ;; write the remaining data to the socket.  That's what serve-events
-                        ;; equal to NIL gets you.
-                        ;;
-                        ;; Nikodemus Siivola <nikodemus@random-state.net> said on Aug 8, 2011:
-                        ;; It's set to T for purely historical reasons, and will soon change to
-                        ;; NIL in SBCL. (The docstring has warned of T being a temporary default
-                        ;; for as long as the :SERVE-EVENTS keyword argument has existed.)
-                        :serve-events nil))))
-             (:datagram
-              (when (or local-host local-port)
-                (sb-bsd-sockets:socket-bind socket
-                                            (if ipv6
-                                                (or local (ipv6-host-to-vector "::0"))
-                                                (or local (host-to-vector-quad *wildcard-host*)))
-                                            (or local-port *auto-port*)))
-              (setf usocket (make-datagram-socket socket))
-              (when (and host port)
-                (with-mapped-conditions (usocket)
-                  (apply #'sb-bsd-sockets:socket-connect (cons socket connect-args))
-                  (setf (connected-p usocket) t)))))
-           (setf ok t))
-      ;; Clean up in case of an error.
-      (unless ok
-        (sb-bsd-sockets:socket-close socket #-mkcl :abort #-mkcl t)))
-    usocket))
+                            ;; Now that we're connected make the stream.
+                            (setf (socket-stream usocket)
+                                  (sb-bsd-sockets:socket-make-stream socket
+                                    :input t :output t :buffering :full
+                                    :element-type element-type
+                                    :timeout read-timeout*
+                                    ;; Robert Brown <robert.brown@gmail.com> said on Aug 4, 2011:
+                                    ;; ... This means that SBCL streams created by usocket have a true
+                                    ;; serve-events property.  When writing large amounts of data to several
+                                    ;; streams, the kernel will eventually stop accepting data from SBCL.
+                                    ;; When this happens, SBCL either waits for I/O to be possible on
+                                    ;; the file descriptor it's writing to or queues the data to be flushed later.
+                                    ;; Because usocket streams specify serve-events as true, SBCL
+                                    ;; always queues.  Instead, it should wait for I/O to be available and
+                                    ;; write the remaining data to the socket.  That's what serve-events
+                                    ;; equal to NIL gets you.
+                                    ;;
+                                    ;; Nikodemus Siivola <nikodemus@random-state.net> said on Aug 8, 2011:
+                                    ;; It's set to T for purely historical reasons, and will soon change to
+                                    ;; NIL in SBCL. (The docstring has warned of T being a temporary default
+                                    ;; for as long as the :SERVE-EVENTS keyword argument has existed.)
+                                    :serve-events nil))))
+                         (:datagram
+                          (when (or local-host local-port)
+                            (sb-bsd-sockets:socket-bind socket
+                                                        (if ipv6
+                                                            (or local (ipv6-host-to-vector "::0"))
+                                                            (or local (host-to-vector-quad *wildcard-host*)))
+                                                        (or local-port *auto-port*)))
+                          (setf usocket (make-datagram-socket socket))
+                          (when (and host port)
+                            (with-mapped-conditions (usocket)
+                              (apply #'sb-bsd-sockets:socket-connect (cons socket connect-args))
+                              (setf (connected-p usocket) t)))))
+                       (setf ok t))
+                  ;; Clean up in case of an error.
+                  (unless ok
+                    (sb-bsd-sockets:socket-close socket #-mkcl :abort #-mkcl t)))
+                      usocket))
+              (error (c)
+                (setf last-error c)))))
+        (when last-error
+          (error last-error)))))
 
 (defun socket-listen-internal
                           (host &key port reuseaddress
